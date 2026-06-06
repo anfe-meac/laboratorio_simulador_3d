@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Laboratorio Geométrico 3D - Análisis Avanzado</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { display: flex; height: 100vh; background-color: #1e272e; color: #f1f2f6; overflow: hidden; }
+        
+        /* Panel Lateral */
+        #sidebar {
+            width: 420px;
+            background-color: #2f3542;
+            padding: 25px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            box-shadow: 2px 0 15px rgba(0,0,0,0.5);
+            z-index: 10;
+            overflow-y: auto;
+        }
+
+        h2 { color: #70a1ff; font-size: 20px; text-align: center; border-bottom: 2px solid #70a1ff; padding-bottom: 15px; margin-bottom: 5px; }
+
+        .control-group { background: #374251; padding: 15px; border-radius: 8px; }
+        .control-group label { display: block; font-weight: bold; margin-bottom: 10px; color: #ced6e0; font-size: 14px; }
+        
+        .btn-row { display: flex; gap: 8px; }
+        .btn {
+            flex: 1; padding: 10px; border: none; border-radius: 5px; background: #57606f; 
+            color: white; cursor: pointer; font-weight: bold; transition: 0.3s; font-size: 13px;
+        }
+        .btn.active { background: #3742fa; box-shadow: 0 0 8px rgba(55, 66, 250, 0.6); }
+        .btn:hover:not(.active) { background: #747d8c; }
+
+        input[type=range] { width: 100%; cursor: pointer; accent-color: #2ed573; margin-top: 5px; }
+
+        /* Panel de Análisis */
+        .analysis-panel { background: #192a56; padding: 15px; border-radius: 8px; border-left: 4px solid #4cd137; font-size: 13.5px; }
+        .analysis-panel h3 { font-size: 15px; margin-bottom: 10px; color: #4cd137; }
+        .data-row { display: flex; justify-content: space-between; margin-bottom: 6px; padding-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,0.05); }
+        .data-value { font-weight: bold; color: #eccc68; text-align: right; }
+
+        /* Herramientas de resaltado */
+        .tools-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .highlight-btn { display: flex; justify-content: center; align-items: center; gap: 6px; padding: 10px; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; transition: 0.2s; color: white; font-size: 12.5px; }
+        
+        .hl-bases { background-color: #c23616; } .hl-bases:hover { background-color: #e84118; }
+        .hl-lateral { background-color: #0097e6; } .hl-lateral:hover { background-color: #00a8ff; }
+        .hl-aristas { background-color: #e1b12c; color: #2f3640; } .hl-aristas:hover { background-color: #fbc531; }
+        .hl-vertices { background-color: #44bd32; } .hl-vertices:hover { background-color: #4cd137; }
+        .hl-cuspide { background-color: #8c7ae6; } .hl-cuspide:hover { background-color: #9c88ff; }
+        .hl-reset { background-color: #718093; grid-column: span 2; margin-top: 4px; } .hl-reset:hover { background-color: #7f8fa6; }
+        
+        .highlight-btn:disabled { background-color: #353b48; color: #7f8fa6; cursor: not-allowed; opacity: 0.5; }
+
+        /* Contenedor 3D */
+        #canvas-container { flex: 1; position: relative; }
+        #instructions { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.7); padding: 10px 20px; border-radius: 20px; font-size: 13px; color: #dcdde1; pointer-events: none; z-index: 5; }
+        
+        .disclaimer { font-size: 11px; color: #7f8fa6; text-align: center; margin-top: auto; padding-top: 10px; border-top: 1px solid #47535e; line-height: 1.4; }
+    </style>
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.150.1/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.150.1/examples/jsm/"
+            }
+        }
+    </script>
+</head>
+<body>
+
+    <div id="sidebar">
+        <h2>Laboratorio Topológico 3D</h2>
+
+        <div class="control-group">
+            <label>1. Figura Base:</label>
+            <div class="btn-row">
+                <button class="btn active" id="btn-prism">Cuadrada (Prisma)</button>
+                <button class="btn" id="btn-cyl">Circular (Cilindro)</button>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <label>2. Cierre de Cúspide (Transformación):</label>
+            <input type="range" id="slider-transform" min="0" max="1" step="0.01" value="1">
+            <div style="display:flex; justify-content:space-between; font-size:11.5px; margin-top:8px; color:#a4b0be; font-weight:bold;">
+                <span>← Pirámide / Cono</span>
+                <span>Prisma / Cilindro →</span>
+            </div>
+        </div>
+
+        <div class="analysis-panel">
+            <h3>Propiedades de la Figura</h3>
+            <div class="data-row"><span>Cuerpo:</span> <span class="data-value" id="lbl-figura">Prisma Rectangular</span></div>
+            <div class="data-row"><span>Vértices:</span> <span class="data-value" id="lbl-vertices">8</span></div>
+            <div class="data-row"><span>Aristas:</span> <span class="data-value" id="lbl-aristas">12</span></div>
+            <div class="data-row"><span>Bases:</span> <span class="data-value" id="lbl-bases">2</span></div>
+            <div class="data-row"><span>Superficie Lateral:</span> <span class="data-value" id="lbl-laterales">4 Caras</span></div>
+            <div class="data-row"><span>¿Tiene Cúspide?:</span> <span class="data-value" id="lbl-cuspide">No</span></div>
+        </div>
+
+        <div class="control-group" style="background: transparent; padding: 0;">
+            <label style="color:#f5f6fa;">3. Herramientas de Identificación:</label>
+            <div class="tools-grid">
+                <button class="highlight-btn hl-bases" id="btn-hl-bases">🔴 Bases</button>
+                <button class="highlight-btn hl-lateral" id="btn-hl-lateral">🔵 Lateral</button>
+                <button class="highlight-btn hl-aristas" id="btn-hl-aristas">🟡 Aristas</button>
+                <button class="highlight-btn hl-vertices" id="btn-hl-vertices">🟢 Vértices</button>
+                <button class="highlight-btn hl-cuspide" id="btn-hl-cuspide" disabled>🟣 Cúspide</button>
+                <button class="highlight-btn hl-reset" id="btn-hl-reset">⚪ Vista Sólida Normal</button>
+            </div>
+        </div>
+
+        <div class="disclaimer">
+            Diseñado y generado con inteligencia artificial de forma exclusiva como herramienta de diseño (Anfemeac Producciones), sin integrarla como componente funcional interactivo interno.
+        </div>
+    </div>
+
+    <div id="canvas-container">
+        <div id="instructions">🖱️ Arrastrar para rotar | 📜 Rueda para zoom | 🖱️ Clic derecho para mover</div>
+    </div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        // --- Escena Base ---
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color('#dcdde1');
+
+        const camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 100);
+        camera.position.set(4, 3, 6);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        container.appendChild(renderer.domElement);
+
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
+        scene.add(ambientLight);
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.7);
+        dirLight.position.set(5, 10, 7);
+        scene.add(dirLight);
+
+        // --- Materiales y Variables Globales ---
+        const colNormal = 0x95a5a6; const colBase = 0xe84118; const colLateral = 0x00a8ff; const colTransp = 0xbdc3c7;
+        
+        let matLateral = new THREE.MeshStandardMaterial({ color: colNormal, roughness: 0.3, transparent: true, opacity: 1, side: THREE.DoubleSide, depthWrite: true });
+        let matBaseTop = new THREE.MeshStandardMaterial({ color: colNormal, roughness: 0.3, transparent: true, opacity: 1, side: THREE.DoubleSide });
+        let matBaseBottom = new THREE.MeshStandardMaterial({ color: colNormal, roughness: 0.3, transparent: true, opacity: 1, side: THREE.DoubleSide });
+        const materials = [matLateral, matBaseTop, matBaseBottom];
+
+        let edgeMaterial = new THREE.LineBasicMaterial({ color: 0x2d3436, linewidth: 2 });
+        let matVertex = new THREE.MeshBasicMaterial({ color: 0x4cd137 });
+        let matCuspide = new THREE.MeshBasicMaterial({ color: 0x9c88ff });
+
+        let mainMesh = null;
+        let edgesMesh = null;
+        let vertexGroup = new THREE.Group();
+
+        let currentShape = 'prism';
+        let transformRatio = 1.0;
+        let currentHighlight = 'none';
+
+        // --- Construcción Geométrica ---
+        function createShape() {
+            if (mainMesh) scene.remove(mainMesh);
+            
+            let isPrism = (currentShape === 'prism');
+            let radiusBottom = 1.5;
+            let radiusTop = radiusBottom * transformRatio;
+            let segments = isPrism ? 4 : 32;
+            let height = 3.5;
+
+            const geometry = new THREE.CylinderGeometry(radiusTop, radiusBottom, height, segments);
+            mainMesh = new THREE.Mesh(geometry, materials);
+            if (isPrism) mainMesh.rotation.y = Math.PI / 4;
+
+            // Generar Aristas
+            const edges = new THREE.EdgesGeometry(geometry);
+            edgesMesh = new THREE.LineSegments(edges, edgeMaterial);
+            mainMesh.add(edgesMesh);
+
+            // Generar Vértices (Esferas)
+            vertexGroup = new THREE.Group();
+            const sphereGeom = new THREE.SphereGeometry(0.12, 16, 16);
+            let angles = [0, Math.PI/2, Math.PI, 3*Math.PI/2];
+
+            if (isPrism) {
+                // Vértices inferiores (Base)
+                for (let i = 0; i < 4; i++) {
+                    let v = new THREE.Mesh(sphereGeom, matVertex);
+                    v.position.set(radiusBottom * Math.sin(angles[i]), -height/2, radiusBottom * Math.cos(angles[i]));
+                    v.userData = { type: 'base_vertex' };
+                    vertexGroup.add(v);
+                }
+                // Vértices superiores (si no es pirámide pura)
+                if (transformRatio > 0) {
+                    for (let i = 0; i < 4; i++) {
+                        let v = new THREE.Mesh(sphereGeom, matVertex);
+                        v.position.set(radiusTop * Math.sin(angles[i]), height/2, radiusTop * Math.cos(angles[i]));
+                        v.userData = { type: 'top_vertex' };
+                        vertexGroup.add(v);
+                    }
+                }
+            }
+
+            // Cúspide / Ápice (Para Pirámide y Cono)
+            if (transformRatio === 0) {
+                let cuspide = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 16), matCuspide);
+                cuspide.position.set(0, height/2, 0);
+                cuspide.userData = { type: 'cuspide' };
+                vertexGroup.add(cuspide);
+            }
+
+            mainMesh.add(vertexGroup);
+            scene.add(mainMesh);
+            
+            applyHighlight(currentHighlight);
+        }
+
+        function updateLabels() {
+            let isPrism = (currentShape === 'prism');
+            let name = "", v = "", a = "", b = "", l = "", c = "No";
+
+            if (isPrism) {
+                if (transformRatio === 1) {
+                    name = "Prisma Rectangular (Base Cuadrada)";
+                    v = "8"; a = "12"; b = "2 (Sup. e Inf.)"; l = "4 Caras planas";
+                } else if (transformRatio === 0) {
+                    name = "Pirámide Cuadrangular";
+                    v = "5"; a = "8"; b = "1 (Solo Inferior)"; l = "4 Caras triangulares"; c = "Sí (Ápice superior)";
+                } else {
+                    name = "Tronco de Pirámide";
+                    v = "8"; a = "12"; b = "2 (Diferente tamaño)"; l = "4 Caras trapezoidales";
+                }
+            } else {
+                if (transformRatio === 1) {
+                    name = "Cilindro";
+                    v = "0 (No tiene vértices rectos)"; a = "2 Aristas curvas"; b = "2 (Sup. e Inf.)"; l = "1 Superficie curva";
+                } else if (transformRatio === 0) {
+                    name = "Cono";
+                    v = "1 (La Cúspide)"; a = "1 Arista curva"; b = "1 (Solo Inferior)"; l = "1 Superficie curva"; c = "Sí (Ápice superior)";
+                } else {
+                    name = "Tronco de Cono";
+                    v = "0"; a = "2 Aristas curvas"; b = "2 (Diferente tamaño)"; l = "1 Superficie curva";
+                }
+            }
+
+            document.getElementById('lbl-figura').innerText = name;
+            document.getElementById('lbl-vertices').innerText = v;
+            document.getElementById('lbl-aristas').innerText = a;
+            document.getElementById('lbl-bases').innerText = b;
+            document.getElementById('lbl-laterales').innerText = l;
+            
+            let lblCuspide = document.getElementById('lbl-cuspide');
+            lblCuspide.innerText = c;
+            lblCuspide.style.color = (transformRatio === 0) ? '#9c88ff' : '#eccc68';
+
+            // Activar/Desactivar botón de cúspide
+            document.getElementById('btn-hl-cuspide').disabled = (transformRatio > 0);
+        }
+
+        function applyHighlight(mode) {
+            currentHighlight = mode;
+            
+            // Restablecer materiales base
+            matLateral.opacity = 1; matBaseTop.opacity = 1; matBaseBottom.opacity = 1;
+            matLateral.depthWrite = true; matBaseTop.depthWrite = true; matBaseBottom.depthWrite = true;
+            matLateral.color.setHex(colNormal); matBaseTop.color.setHex(colNormal); matBaseBottom.color.setHex(colNormal);
+            
+            edgeMaterial.color.setHex(0x2d3436);
+            edgeMaterial.linewidth = 2; // WebGL limitations might keep this visual the same, so we use color
+            
+            // Ocultar vértices por defecto (escalándolos a casi cero)
+            vertexGroup.children.forEach(child => { child.scale.set(0.001, 0.001, 0.001); });
+
+            if (mode === 'bases') {
+                matLateral.opacity = 0.2; matLateral.depthWrite = false;
+                matLateral.color.setHex(colTransp);
+                matBaseBottom.color.setHex(colBase);
+                if (transformRatio > 0) matBaseTop.color.setHex(colBase);
+            } 
+            else if (mode === 'lateral') {
+                matBaseBottom.opacity = 0.1; matBaseTop.opacity = 0.1;
+                matBaseBottom.depthWrite = false; matBaseTop.depthWrite = false;
+                matBaseBottom.color.setHex(colTransp); matBaseTop.color.setHex(colTransp);
+                matLateral.color.setHex(colLateral);
+            }
+            else if (mode === 'aristas') {
+                matLateral.opacity = 0.15; matBaseTop.opacity = 0.15; matBaseBottom.opacity = 0.15;
+                matLateral.depthWrite = false; matBaseTop.depthWrite = false; matBaseBottom.depthWrite = false;
+                edgeMaterial.color.setHex(0xf1c40f); // Amarillo brillante
+            }
+            else if (mode === 'vertices') {
+                matLateral.opacity = 0.4; matBaseTop.opacity = 0.4; matBaseBottom.opacity = 0.4;
+                matLateral.depthWrite = false;
+                edgeMaterial.color.setHex(0x7f8fa6);
+                vertexGroup.children.forEach(child => {
+                    child.scale.set(1, 1, 1);
+                    // Colorear todo de verde en modo vértice, incluida la cúspide si existe
+                    child.material = matVertex; 
+                });
+            }
+            else if (mode === 'cuspide') {
+                matLateral.opacity = 0.3; matBaseTop.opacity = 0.3; matBaseBottom.opacity = 0.3;
+                matLateral.depthWrite = false;
+                vertexGroup.children.forEach(child => {
+                    if (child.userData.type === 'cuspide') {
+                        child.scale.set(1.5, 1.5, 1.5); // Hacerla más grande
+                        child.material = matCuspide; // Morado brillante
+                    }
+                });
+            }
+        }
+
+        // --- Listeners de Interfaz ---
+        document.getElementById('slider-transform').addEventListener('input', (e) => {
+            transformRatio = parseFloat(e.target.value);
+            if (currentHighlight === 'cuspide' && transformRatio > 0) currentHighlight = 'none'; // Auto-reset si deshace la pirámide
+            createShape(); updateLabels();
+        });
+
+        document.getElementById('btn-prism').addEventListener('click', () => {
+            currentShape = 'prism';
+            document.getElementById('btn-prism').classList.add('active'); document.getElementById('btn-cyl').classList.remove('active');
+            createShape(); updateLabels();
+        });
+
+        document.getElementById('btn-cyl').addEventListener('click', () => {
+            currentShape = 'cyl';
+            document.getElementById('btn-cyl').classList.add('active'); document.getElementById('btn-prism').classList.remove('active');
+            createShape(); updateLabels();
+        });
+
+        document.getElementById('btn-hl-bases').addEventListener('click', () => applyHighlight('bases'));
+        document.getElementById('btn-hl-lateral').addEventListener('click', () => applyHighlight('lateral'));
+        document.getElementById('btn-hl-aristas').addEventListener('click', () => applyHighlight('aristas'));
+        document.getElementById('btn-hl-vertices').addEventListener('click', () => applyHighlight('vertices'));
+        document.getElementById('btn-hl-cuspide').addEventListener('click', () => applyHighlight('cuspide'));
+        document.getElementById('btn-hl-reset').addEventListener('click', () => applyHighlight('none'));
+
+        window.addEventListener('resize', () => {
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        });
+
+        // Inicio
+        createShape();
+        updateLabels();
+
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+        animate();
+    </script>
+</body>
+</html>
